@@ -75,6 +75,60 @@
   transition: opacity 0.4s;
   pointer-events: none;
 }
+#loading-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  width: 100vw;
+  min-height: 100vh;
+  min-height: 100svh;
+}
+.loading-container {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100svh;
+}
+#load-over-text {
+  --load-progress: 0;
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  white-space: nowrap;
+}
+#load-over-text::before,
+#load-over-text::after {
+  content: "";
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 100%;
+  height: 2px;
+}
+#load-over-text::before {
+  background: currentColor;
+  opacity: 0.25;
+}
+#load-over-text::after {
+  background: currentColor;
+  transform-origin: left center;
+  transform: scaleX(var(--load-progress));
+  transition: transform 0.18s ease;
+}
+.loading-text {
+  position: fixed;
+  top: calc(50% + 3rem);
+  left: 50%;
+  transform: translateX(-50%);
+  margin-top: 0;
+  text-align: center;
+}
 </style>
   <style>
 video {
@@ -120,13 +174,114 @@ video {
 </head>
 <body>
   <div id="loading-overlay">
-    <div class="loading-container"><img src="https://rcrdme-gnmr.netlify.app/homepage/vinyl_loading.png" alt="Loading…" class="vinyl-spinner">
+    <div class="loading-container">
       <div class="loading-text">
         <div class="loading">loading…</div>
       </div>
-      <div id="load-over-text">rcrd<br>me</div>
+      <div id="load-over-text">rcrd-me</div>
     </div>
   </div>
+  <script>
+    (function () {
+      var progress = 0;
+      var target = 0.08;
+      var loadedItems = 0;
+      var totalItems = 0;
+      var trackedItems = [];
+      var complete = false;
+      var observer;
+
+      function setProgress(value) {
+        progress = Math.max(progress, Math.min(value, 1));
+        var label = document.getElementById("load-over-text");
+        if (label) {
+          label.style.setProperty("--load-progress", progress.toFixed(3));
+        }
+      }
+
+      function updateTarget() {
+        if (totalItems > 0) {
+          target = Math.max(target, Math.min(loadedItems / totalItems, 0.95));
+        }
+      }
+
+      function markLoaded() {
+        loadedItems += 1;
+        updateTarget();
+      }
+
+      function isLoaded(element) {
+        if (element.tagName === "IMG") return element.complete;
+        if (element.tagName === "VIDEO") return element.readyState >= 2;
+        if (element.tagName === "SCRIPT") return element.dataset.loaded === "true";
+        if (element.tagName === "LINK") return element.sheet;
+        return false;
+      }
+
+      function track(element) {
+        if (!element || trackedItems.indexOf(element) !== -1) return;
+        trackedItems.push(element);
+        totalItems += 1;
+
+        if (isLoaded(element)) {
+          markLoaded();
+          return;
+        }
+
+        var done = function () {
+          element.removeEventListener("load", done);
+          element.removeEventListener("error", done);
+          element.removeEventListener("canplay", done);
+          element.dataset.loaded = "true";
+          markLoaded();
+        };
+
+        element.addEventListener("load", done);
+        element.addEventListener("error", done);
+        element.addEventListener("canplay", done);
+      }
+
+      function trackCurrentContent() {
+        document
+          .querySelectorAll("img, video, iframe, script[src], link[rel='stylesheet']")
+          .forEach(track);
+        updateTarget();
+      }
+
+      function finishLoading() {
+        complete = true;
+        target = 1;
+        setProgress(1);
+        if (observer) {
+          observer.disconnect();
+        }
+      }
+
+      var tick = window.setInterval(function () {
+        if (!complete) {
+          target = Math.min(target + 0.006, 0.9);
+        }
+        setProgress(progress + (target - progress) * 0.18);
+        if (complete && progress >= 0.995) {
+          setProgress(1);
+          window.clearInterval(tick);
+        }
+      }, 80);
+
+      trackCurrentContent();
+
+      observer = new MutationObserver(trackCurrentContent);
+      observer.observe(document.documentElement, {
+        childList: true,
+        subtree: true,
+      });
+
+      window.addEventListener("load", finishLoading);
+      if (document.readyState === "complete") {
+        finishLoading();
+      }
+    })();
+  </script>
   <div id="top-scroll" class="top"></div>
   <div class="video_background">
     <div class="w-embed"><video src="https://rcrdme-gnmr.netlify.app/homepage/videoBG-dark-grey.mp4" autoplay="" loop="" muted="" playsinline="" disablepictureinpicture="" controlslist="nodownload" style="opacity: 0.7;"></video></div>
